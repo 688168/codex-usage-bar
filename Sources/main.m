@@ -25,6 +25,8 @@ static NSError *CUBError(CUBErrorCode code, NSString *message) {
 
 static NSString *CUBCodexExecutable(void) {
     NSArray<NSString *> *candidates = @[
+        @"/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+        @"/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
         @"/Applications/ChatGPT.app/Contents/Resources/codex",
         @"/Applications/Codex.app/Contents/Resources/codex",
         @"/opt/homebrew/bin/codex",
@@ -256,7 +258,7 @@ static NSString *CUBOutcomeText(NSString *outcome) {
         @"clientInfo": @{
             @"name": @"codex_usage_bar",
             @"title": @"Codex Usage Bar",
-            @"version": @"1.0.0"
+            @"version": @"1.0.2"
         }
     };
     if (![self requestMethod:@"initialize" params:params id:0 error:error]) return NO;
