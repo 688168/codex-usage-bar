@@ -11,6 +11,8 @@ available reset without opening the Codex app.
 
 - Shows the remaining Codex percentage directly in the menu bar.
 - Displays the current usage window, refresh time, and account plan.
+- Shows Antigravity model-group quotas and reset times in the same menu when the
+  [Antigravity CLI](https://antigravity.google/docs/cli/) is installed and signed in.
 - Shows the number of available resets, or `No reset currently available`.
 - Requires confirmation before consuming a reset.
 - Stores the time and result of the latest manual reset locally.
@@ -77,7 +79,9 @@ Read-only account diagnostic:
 ```
 
 The diagnostic reads account, usage, and reset availability. It never consumes
-a reset.
+a reset. Use `--diagnose-antigravity` to check the official CLI's read-only
+quota report. The integration requires a CLI version that supports
+`agy --print /usage --output-format json` and was verified with 1.5.21.
 
 ## Privacy and security
 

@@ -4,9 +4,11 @@
 #import <math.h>
 #import <poll.h>
 #import <unistd.h>
+#import "AntigravityUsage.h"
 
 static NSString * const CUBErrorDomain = @"com.local.codexusagemenubar";
 static NSString * const CUBLastResetKey = @"lastManualResetRecord";
+static const NSTimeInterval CUBRefreshInterval = 300;
 
 typedef NS_ENUM(NSInteger, CUBErrorCode) {
     CUBErrorExecutableNotFound = 1,
@@ -258,7 +260,7 @@ static NSString *CUBOutcomeText(NSString *outcome) {
         @"clientInfo": @{
             @"name": @"codex_usage_bar",
             @"title": @"Codex Usage Bar",
-            @"version": @"1.0.2"
+            @"version": NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.1.0"
         }
     };
     if (![self requestMethod:@"initialize" params:params id:0 error:error]) return NO;
@@ -585,13 +587,8 @@ static NSDateFormatter *CUBTimeFormatter(void) {
 
 @end
 
-@implementation CUBSummaryView
-
-- (NSTextField *)labelWithFrame:(NSRect)frame
-                           text:(NSString *)text
-                           font:(NSFont *)font
-                          color:(NSColor *)color
-                      alignment:(NSTextAlignment)alignment {
+static NSTextField *CUBMenuLabel(NSRect frame, NSString *text, NSFont *font,
+                                 NSColor *color, NSTextAlignment alignment) {
     NSTextField *label = [NSTextField labelWithString:text ?: @""];
     label.frame = frame;
     label.font = font;
@@ -600,6 +597,8 @@ static NSDateFormatter *CUBTimeFormatter(void) {
     label.lineBreakMode = NSLineBreakByTruncatingTail;
     return label;
 }
+
+@implementation CUBSummaryView
 
 - (instancetype)initWithSnapshot:(NSDictionary *)snapshot {
     self = [super initWithFrame:NSMakeRect(0, 0, 316, 104)];
@@ -616,11 +615,9 @@ static NSDateFormatter *CUBTimeFormatter(void) {
     icon.contentTintColor = NSColor.labelColor;
     [self addSubview:icon];
 
-    NSTextField *title = [self labelWithFrame:NSMakeRect(46, 70, 120, 18)
-                                         text:@"Codex"
-                                         font:[NSFont systemFontOfSize:14 weight:NSFontWeightSemibold]
-                                        color:NSColor.labelColor
-                                    alignment:NSTextAlignmentLeft];
+    NSTextField *title = CUBMenuLabel(NSMakeRect(46, 70, 120, 18), @"Codex",
+                                     [NSFont systemFontOfSize:14 weight:NSFontWeightSemibold],
+                                     NSColor.labelColor, NSTextAlignmentLeft);
     [self addSubview:title];
 
     NSString *masked = CUBMaskEmail(snapshot[@"email"]);
@@ -628,19 +625,15 @@ static NSDateFormatter *CUBTimeFormatter(void) {
     NSString *account = masked.length
         ? [NSString stringWithFormat:@"%@ · %@", masked, plan.length ? plan : @"ChatGPT"]
         : (plan.length ? plan : @"ChatGPT");
-    NSTextField *accountLabel = [self labelWithFrame:NSMakeRect(46, 51, 174, 16)
-                                                text:account
-                                                font:[NSFont systemFontOfSize:11 weight:NSFontWeightRegular]
-                                               color:NSColor.secondaryLabelColor
-                                           alignment:NSTextAlignmentLeft];
+    NSTextField *accountLabel = CUBMenuLabel(NSMakeRect(46, 51, 174, 16), account,
+                                            [NSFont systemFontOfSize:11],
+                                            NSColor.secondaryLabelColor, NSTextAlignmentLeft);
     [self addSubview:accountLabel];
 
-    NSTextField *remainingLabel = [self labelWithFrame:NSMakeRect(214, 63, 84, 26)
-                                                  text:[NSString stringWithFormat:@"%ld%%", (long)remaining]
-                                                  font:[NSFont monospacedDigitSystemFontOfSize:20
-                                                                                       weight:NSFontWeightSemibold]
-                                                 color:NSColor.labelColor
-                                             alignment:NSTextAlignmentRight];
+    NSTextField *remainingLabel = CUBMenuLabel(NSMakeRect(214, 63, 84, 26),
+        [NSString stringWithFormat:@"%ld%%", (long)remaining],
+        [NSFont monospacedDigitSystemFontOfSize:20 weight:NSFontWeightSemibold],
+        NSColor.labelColor, NSTextAlignmentRight);
     [self addSubview:remainingLabel];
 
     CUBUsageProgressView *progress = [[CUBUsageProgressView alloc]
@@ -648,28 +641,119 @@ static NSDateFormatter *CUBTimeFormatter(void) {
               percent:used];
     [self addSubview:progress];
 
-    NSTextField *usage = [self labelWithFrame:NSMakeRect(16, 14, 140, 16)
-                                         text:[NSString stringWithFormat:@"已用 %ld%% · %@",
-                                               (long)used, CUBDurationText(duration)]
-                                         font:[NSFont systemFontOfSize:11 weight:NSFontWeightRegular]
-                                        color:NSColor.secondaryLabelColor
-                                    alignment:NSTextAlignmentLeft];
+    NSTextField *usage = CUBMenuLabel(NSMakeRect(16, 14, 140, 16),
+        [NSString stringWithFormat:@"已用 %ld%% · %@", (long)used, CUBDurationText(duration)],
+        [NSFont systemFontOfSize:11], NSColor.secondaryLabelColor, NSTextAlignmentLeft);
     [self addSubview:usage];
 
     NSDate *resetsAt = window[@"resetsAt"];
     NSString *resetText = resetsAt
         ? [NSString stringWithFormat:@"%@恢复", [CUBDateFormatter() stringFromDate:resetsAt]]
         : @"恢复时间未知";
-    NSTextField *reset = [self labelWithFrame:NSMakeRect(152, 14, 146, 16)
-                                         text:resetText
-                                         font:[NSFont systemFontOfSize:11 weight:NSFontWeightRegular]
-                                        color:NSColor.secondaryLabelColor
-                                    alignment:NSTextAlignmentRight];
+    NSTextField *reset = CUBMenuLabel(NSMakeRect(152, 14, 146, 16), resetText,
+        [NSFont systemFontOfSize:11], NSColor.secondaryLabelColor, NSTextAlignmentRight);
     [self addSubview:reset];
 
     self.accessibilityLabel = [NSString stringWithFormat:
         @"Codex 剩余 %ld%%，已用 %ld%%，%@，%@",
         (long)remaining, (long)used, account, resetText];
+    return self;
+}
+
+@end
+
+@interface CUBAntigravitySummaryView : NSView
+- (instancetype)initWithGroups:(NSArray<NSDictionary *> *)groups
+                       message:(NSString *)message
+                      fetchedAt:(NSDate *)fetchedAt;
+@end
+
+@implementation CUBAntigravitySummaryView
+
+- (BOOL)isFlipped {
+    return YES;
+}
+
+- (instancetype)initWithGroups:(NSArray<NSDictionary *> *)groups
+                       message:(NSString *)message
+                      fetchedAt:(NSDate *)fetchedAt {
+    CGFloat height = groups.count ? 57 + 37 * groups.count : 55;
+    self = [super initWithFrame:NSMakeRect(0, 0, 316, height)];
+    if (!self) return nil;
+
+    NSFont *detailFont = [NSFont systemFontOfSize:11];
+    NSColor *labelColor = NSColor.labelColor;
+    NSColor *detailColor = NSColor.secondaryLabelColor;
+    NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(16, 11, 20, 20)];
+    icon.image = CUBSymbol(@"sparkle", 17, NSFontWeightMedium);
+    icon.contentTintColor = labelColor;
+    [self addSubview:icon];
+    [self addSubview:CUBMenuLabel(NSMakeRect(46, 11, 120, 20), @"Antigravity",
+        [NSFont systemFontOfSize:14 weight:NSFontWeightSemibold], labelColor, NSTextAlignmentLeft)];
+
+    if (!groups.count) {
+        [self addSubview:CUBMenuLabel(NSMakeRect(16, 34, 282, 16), message ?: @"正在读取额度…",
+                                      detailFont, detailColor, NSTextAlignmentLeft)];
+        return self;
+    }
+
+    NSString *status = message
+        ? [NSString stringWithFormat:@"上次 %@",
+           [CUBDateFormatter() stringFromDate:fetchedAt]]
+        : @"剩余额度";
+    NSTextField *statusLabel = CUBMenuLabel(NSMakeRect(165, 13, 133, 16), status,
+                                           detailFont, detailColor, NSTextAlignmentRight);
+    statusLabel.toolTip = message;
+    if (message) statusLabel.accessibilityLabel = [NSString stringWithFormat:@"更新失败，%@", status];
+    [self addSubview:statusLabel];
+
+    BOOL showSession = NO;
+    for (NSDictionary *group in groups) {
+        if (group[@"windows"][@"5h"]) {
+            showSession = YES;
+            break;
+        }
+    }
+    NSArray<NSString *> *windows = showSession ? @[@"5h", @"weekly"] : @[@"weekly"];
+    for (NSString *window in windows) {
+        BOOL weekly = [window isEqualToString:@"weekly"];
+        CGFloat x = weekly ? 200 : 96;
+        [self addSubview:CUBMenuLabel(NSMakeRect(x, 36, 98, 16), weekly ? @"每周" : @"5 小时",
+                                      detailFont, detailColor, NSTextAlignmentRight)];
+    }
+
+    CGFloat y = 54;
+    for (NSDictionary *group in groups) {
+        NSString *name = group[@"name"];
+        if ([name isEqualToString:@"Gemini Models"]) name = @"Gemini";
+        if ([name isEqualToString:@"Claude and GPT models"]) name = @"Claude";
+        [self addSubview:CUBMenuLabel(NSMakeRect(16, y, 86, 18), name,
+            [NSFont systemFontOfSize:12 weight:NSFontWeightMedium], labelColor, NSTextAlignmentLeft)];
+
+        for (NSString *window in windows) {
+            NSDictionary *bucket = group[@"windows"][window];
+            NSNumber *remaining = bucket[@"remainingPercent"];
+            NSString *value = remaining ? [NSString stringWithFormat:@"%@%%", remaining]
+                : ([bucket[@"disabled"] boolValue] ? @"不适用" : @"—");
+            BOOL weekly = [window isEqualToString:@"weekly"];
+            CGFloat x = weekly ? 200 : 96;
+            NSTextField *valueLabel = CUBMenuLabel(NSMakeRect(x, y, 98, 18), value,
+                remaining ? [NSFont monospacedDigitSystemFontOfSize:14 weight:NSFontWeightSemibold] : detailFont,
+                remaining ? labelColor : detailColor, NSTextAlignmentRight);
+            valueLabel.accessibilityLabel = [NSString stringWithFormat:@"%@，%@，%@%@",
+                name, weekly ? @"每周" : @"5 小时", remaining ? @"剩余 " : @"", value];
+            [self addSubview:valueLabel];
+
+            if (remaining) {
+                NSDate *resetsAt = bucket[@"resetsAt"];
+                NSString *resetText = resetsAt ? [NSString stringWithFormat:@"%@ 恢复",
+                    [CUBDateFormatter() stringFromDate:resetsAt]] : @"恢复时间未知";
+                [self addSubview:CUBMenuLabel(NSMakeRect(x, y + 18, 98, 15), resetText,
+                    [NSFont systemFontOfSize:10], detailColor, NSTextAlignmentRight)];
+            }
+        }
+        y += 37;
+    }
     return self;
 }
 
@@ -683,6 +767,12 @@ static NSDateFormatter *CUBTimeFormatter(void) {
 @property(nonatomic, strong) NSError *lastError;
 @property(nonatomic, strong) NSTimer *refreshTimer;
 @property(nonatomic) BOOL refreshing;
+@property(nonatomic, strong) NSMenuItem *antigravityMenuItem;
+@property(nonatomic, copy) NSArray<NSDictionary *> *antigravityGroups;
+@property(nonatomic, copy) NSString *antigravityError;
+@property(nonatomic, strong) NSDate *antigravityFetchedAt;
+@property(nonatomic, strong) NSDate *antigravityAttemptedAt;
+@property(nonatomic) BOOL antigravityRefreshing;
 @end
 
 @implementation CUBAppDelegate
@@ -707,7 +797,8 @@ static NSDateFormatter *CUBTimeFormatter(void) {
                                              object:nil];
     [self rebuildMenu];
     [self refresh];
-    self.refreshTimer = [NSTimer scheduledTimerWithTimeInterval:300
+    [self refreshAntigravity];
+    self.refreshTimer = [NSTimer scheduledTimerWithTimeInterval:CUBRefreshInterval
                                                         target:self
                                                       selector:@selector(refreshTimerFired:)
                                                       userInfo:nil
@@ -726,6 +817,7 @@ static NSDateFormatter *CUBTimeFormatter(void) {
 - (void)refreshTimerFired:(NSTimer *)timer {
     (void)timer;
     [self refresh];
+    [self refreshAntigravity];
 }
 
 - (void)menuWillOpen:(NSMenu *)menu {
@@ -733,6 +825,10 @@ static NSDateFormatter *CUBTimeFormatter(void) {
     NSDate *fetchedAt = self.snapshot[@"fetchedAt"];
     if (!fetchedAt || [NSDate.date timeIntervalSinceDate:fetchedAt] > 30) {
         [self refresh];
+    }
+    if (!self.antigravityAttemptedAt ||
+        [NSDate.date timeIntervalSinceDate:self.antigravityAttemptedAt] >= CUBRefreshInterval) {
+        [self refreshAntigravity];
     }
 }
 
@@ -802,6 +898,10 @@ static NSDateFormatter *CUBTimeFormatter(void) {
     }
 
     [self.menu addItem:NSMenuItem.separatorItem];
+    self.antigravityMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:nil keyEquivalent:@""];
+    [self updateAntigravityMenuItem];
+    [self.menu addItem:self.antigravityMenuItem];
+    [self.menu addItem:NSMenuItem.separatorItem];
     NSMenuItem *refresh = [[NSMenuItem alloc] initWithTitle:self.refreshing ? @"正在刷新…" : @"刷新用量"
                                                      action:@selector(refreshNow:)
                                               keyEquivalent:@"r"];
@@ -845,6 +945,31 @@ static NSDateFormatter *CUBTimeFormatter(void) {
 - (void)refreshNow:(id)sender {
     (void)sender;
     [self refresh];
+    [self refreshAntigravity];
+}
+
+- (void)updateAntigravityMenuItem {
+    self.antigravityMenuItem.view = [[CUBAntigravitySummaryView alloc]
+        initWithGroups:self.antigravityGroups message:self.antigravityError fetchedAt:self.antigravityFetchedAt];
+}
+
+- (void)refreshAntigravity {
+    if (self.antigravityRefreshing) return;
+    self.antigravityRefreshing = YES;
+    self.antigravityAttemptedAt = NSDate.date;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSString *message = nil;
+        NSArray<NSDictionary *> *groups = CUBFetchAntigravityUsage(&message);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (groups) {
+                self.antigravityGroups = groups;
+                self.antigravityFetchedAt = NSDate.date;
+            }
+            self.antigravityError = message;
+            self.antigravityRefreshing = NO;
+            [self updateAntigravityMenuItem];
+        });
+    });
 }
 
 - (void)toggleLaunchAtLogin:(id)sender {
@@ -971,6 +1096,29 @@ static int CUBRunSelfTest(void) {
     };
     NSDictionary *snapshot = [CUBClient parseAccount:account limits:limits fetchedAt:NSDate.date];
     NSDictionary *primary = CUBPrimaryWindow(snapshot);
+    NSDictionary *fixture = @{
+        @"status": @"SUCCESS",
+        @"command": @{@"name": @"usage", @"data": @{@"groups": @[
+            @{@"name": @"Gemini Models", @"buckets": @[
+                @{@"window": @"5h", @"remaining_fraction": @0.535,
+                  @"reset_time": @"2026-12-02T06:01:40Z"},
+                @{@"window": @"weekly", @"remaining_fraction": @0.7405,
+                  @"reset_time": @"2026-12-08T09:25:07.500Z"}
+            ]},
+            @{@"name": @"Claude and GPT models", @"buckets": @[
+                @{@"window": @"5h", @"disabled": @YES, @"remaining_fraction": @1},
+                @{@"window": @"weekly", @"remaining_fraction": @0}
+            ]},
+            @{@"name": @"Weekly only", @"buckets": @[
+                @{@"window": @"5h", @"remaining_fraction": @YES},
+                @{@"window": @"weekly", @"remaining_fraction": @1}
+            ]}
+        ]}}
+    };
+    NSArray *groups = CUBParseAntigravityUsage([NSJSONSerialization dataWithJSONObject:fixture options:0 error:NULL]);
+    NSDictionary *gemini = groups.firstObject[@"windows"];
+    NSDictionary *claude = groups.count > 1 ? groups[1][@"windows"] : nil;
+    NSDictionary *weeklyOnly = groups.lastObject[@"windows"];
     BOOL passed = [primary[@"remainingPercent"] integerValue] == 12
         && CUBProgressPercent(primary) == 88
         && CUBStatusGlyphSize(18.0) == 15.0
@@ -978,7 +1126,18 @@ static int CUBRunSelfTest(void) {
         && CUBStatusGlyphSize(30.0) == 16.0
         && [snapshot[@"availableResetCount"] integerValue] == 0
         && [CUBStatusTitle(snapshot) isEqualToString:@"12%"]
-        && [CUBMaskEmail(@"example@gmail.com") isEqualToString:@"ex•••@gmail.com"];
+        && [CUBMaskEmail(@"example@gmail.com") isEqualToString:@"ex•••@gmail.com"]
+        && groups.count == 3
+        && [gemini[@"5h"][@"remainingPercent"] isEqual:@54]
+        && [gemini[@"weekly"][@"remainingPercent"] isEqual:@74]
+        && [gemini[@"5h"][@"resetsAt"] isKindOfClass:NSDate.class]
+        && [gemini[@"weekly"][@"resetsAt"] isKindOfClass:NSDate.class]
+        && [claude[@"weekly"][@"remainingPercent"] isEqual:@0]
+        && [claude[@"5h"][@"disabled"] boolValue]
+        && !claude[@"5h"][@"remainingPercent"]
+        && !weeklyOnly[@"5h"]
+        && [weeklyOnly[@"weekly"][@"remainingPercent"] isEqual:@100]
+        && !CUBParseAntigravityUsage([@"{\"status\":\"SUCCESS\"}" dataUsingEncoding:NSUTF8StringEncoding]);
     if (!passed) {
         fprintf(stderr, "self_test=failed\n");
         return 1;
@@ -1010,11 +1169,35 @@ static int CUBRunDiagnostics(void) {
     }
 }
 
+static int CUBRunAntigravityDiagnostics(void) {
+    NSString *message = nil;
+    NSArray<NSDictionary *> *groups = CUBFetchAntigravityUsage(&message);
+    if (!groups) {
+        fprintf(stderr, "status=error\nmessage=%s\n", message.UTF8String ?: "unknown");
+        return 1;
+    }
+    NSISO8601DateFormatter *iso = [[NSISO8601DateFormatter alloc] init];
+    puts("status=ok");
+    for (NSDictionary *group in groups) {
+        NSString *name = group[@"name"];
+        for (NSString *window in @[@"5h", @"weekly"]) {
+            NSDictionary *bucket = group[@"windows"][window];
+            if (!bucket) continue;
+            NSDate *date = bucket[@"resetsAt"];
+            NSString *value = bucket[@"remainingPercent"] ? [bucket[@"remainingPercent"] stringValue] : @"disabled";
+            printf("%s\t%s\t%s\t%s\n", name.UTF8String, window.UTF8String, value.UTF8String,
+                   date ? [iso stringFromDate:date].UTF8String : "");
+        }
+    }
+    return 0;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
         if ([arguments containsObject:@"--self-test"]) return CUBRunSelfTest();
         if ([arguments containsObject:@"--diagnose"]) return CUBRunDiagnostics();
+        if ([arguments containsObject:@"--diagnose-antigravity"]) return CUBRunAntigravityDiagnostics();
 
         NSApplication *application = NSApplication.sharedApplication;
         CUBAppDelegate *delegate = [[CUBAppDelegate alloc] init];

@@ -9,6 +9,7 @@ reset 时进行确认后使用。
 
 - 菜单栏直接显示 Codex 剩余百分比。
 - 展开查看用量窗口、下一次恢复时间和账户套餐。
+- 已安装并登录 [Antigravity CLI](https://antigravity.google/docs/cli/) 时，同一菜单显示 Antigravity 各模型组的剩余额度和恢复时间。
 - 显示可用 reset 数量；没有时显示“当前没有可用 reset”。
 - 真正消耗 reset 前必须手动确认。
 - 最近一次手动 reset 的时间与结果只保存在当前 Mac。
@@ -68,7 +69,7 @@ open "dist/Codex Usage Bar.app"
 "dist/Codex Usage Bar.app/Contents/MacOS/CodexUsageBar" --diagnose
 ```
 
-诊断只读取账户、用量和 reset 数量，不会消耗 reset。
+诊断只读取账户、用量和 reset 数量，不会消耗 reset。用 `--diagnose-antigravity` 可检查 Antigravity 额度读取。该功能需要支持 `agy --print /usage --output-format json` 的 CLI 版本，已验证 1.5.21。
 
 ## 隐私与安全
 

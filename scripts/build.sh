@@ -19,6 +19,7 @@ xcrun clang \
   -framework ServiceManagement \
   -Wall -Wextra \
   "$PROJECT_DIR/Sources/main.m" \
+  "$PROJECT_DIR/Sources/AntigravityUsage.m" \
   -o "$EXECUTABLE"
 
 "$EXECUTABLE" --self-test
